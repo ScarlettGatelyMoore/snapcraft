@@ -1,4 +1,4 @@
-.. _env-injector-extension:
+.. _reference-env-injector-extension:
 
 env-injector extension
 ======================
@@ -7,8 +7,9 @@ The env-injector extension, referred to internally as ``env-injector``, provides
 interface for altering snap behavior with user-defined environment variables.
 
 When you add the extension to individual apps inside a snap, you open the way for the
-user to `configure the snap <https://snapcraft.io/docs/configuration-in-snaps>`_ or
-affect its behaviour with environment variables.
+user to :external+snap:ref:`configure the snap
+<how-to-guides-work-with-snaps-configure-snaps>` or affect its behavior with environment
+variables.
 
 
 How it works
@@ -44,8 +45,7 @@ App build process
 For each app that uses the extension:
 
 1. The app responsible for processing environment variables (the exporter program) is
-   added to its `command chain
-   <https://snapcraft.io/docs/snapcraft-yaml-schema#p-21225-command-chain-47>`_.
+   added to its :ref:`command chain <reference-snapcraft-yaml>`.
 2. The app's name is taken either from its internal name or an :ref:`environment alias
    <use-the-env-injector-give-app-alias>`.
 
@@ -56,7 +56,7 @@ Runtime process
 When the snap runs, for each app that uses the extension, the exporter program:
 
 1. Runs before the app is executed.
-2. Makes a request to the `snapd API <https://snapcraft.io/docs/using-the-api>`_
+2. Makes a request to the :external+snap:doc:`reference/development/snapd-rest-api`
    through the snapd Unix socket.
 3. Reads the available environment variables or paths to the ``.env`` files.
 4. Translates the snap options into environment variables.

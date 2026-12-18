@@ -15,7 +15,10 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
+import re
+
 import pytest
+from craft_cli.pytest_plugin import raises_craft_error
 
 from snapcraft import errors, extensions
 from snapcraft.extensions.extension import append_to_env, prepend_to_env
@@ -38,9 +41,9 @@ def test_apply_extension():
         "parts": {"fake-part": {"source": ".", "plugin": "dump"}},
     }
 
-    assert extensions.apply_extensions(
-        yaml_data, arch="amd64", target_arch="amd64"
-    ) == {
+    extensions.apply_extensions(yaml_data, arch="amd64", target_arch="amd64")
+
+    assert yaml_data == {
         "name": "fake-snap",
         "summary": "fake summary",
         "description": "fake description",
@@ -83,9 +86,9 @@ def test_apply_extension_plugin_dependent():
         },
     }
 
-    assert extensions.apply_extensions(
-        yaml_data, arch="amd64", target_arch="amd64"
-    ) == {
+    extensions.apply_extensions(yaml_data, arch="amd64", target_arch="amd64")
+
+    assert yaml_data == {
         "name": "fake-snap",
         "summary": "fake summary",
         "description": "fake description",
@@ -127,9 +130,9 @@ def test_apply_multiple_extensions():
         "parts": {"fake-part": {"source": ".", "plugin": "dump"}},
     }
 
-    assert extensions.apply_extensions(
-        yaml_data, arch="amd64", target_arch="amd64"
-    ) == {
+    extensions.apply_extensions(yaml_data, arch="amd64", target_arch="amd64")
+
+    assert yaml_data == {
         "name": "fake-snap",
         "summary": "fake summary",
         "description": "fake description",
@@ -233,13 +236,14 @@ def test_apply_extension_experimental():
         },
     }
 
-    with pytest.raises(errors.ExtensionError) as raised:
+    with raises_craft_error(
+        errors.ExtensionError,
+        match=re.escape("Extension is experimental: 'fake-extension-experimental'"),
+        docs_url=re.escape(
+            "https://documentation.ubuntu.com/snapcraft/stable/reference/extensions"
+        ),
+    ):
         extensions.apply_extensions(yaml_data, arch="amd64", target_arch="amd64")
-
-    assert (
-        str(raised.value) == "Extension is experimental: 'fake-extension-experimental'"
-    )
-    assert raised.value.docs_url == "https://snapcraft.io/docs/supported-extensions"
 
 
 @pytest.mark.usefixtures("fake_extension_experimental")

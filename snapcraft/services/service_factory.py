@@ -18,36 +18,43 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from craft_application import ServiceFactory
 
-from snapcraft import models
+if TYPE_CHECKING:
+    from snapcraft import models
 
 # Add new services to this mapping to add them to the service factory
 # Internal service name : Stringified service class name
 _SERVICES: dict[str, str] = {
+    "build_plan": "BuildPlan",
+    "confdb_schemas": "ConfdbSchemas",
     "init": "Init",
-    "provider": "Provider",
     "lifecycle": "Lifecycle",
     "package": "Package",
+    "provider": "Provider",
+    "project": "Project",
     "remote_build": "RemoteBuild",
-    "confdbs": "Confdbs",
+    "validation_sets": "ValidationSets",
 }
 
 
-@dataclass
 class SnapcraftServiceFactory(ServiceFactory):
     """Snapcraft-specific Service Factory."""
 
-    project: models.Project | None = None  # type: ignore[reportIncompatibleVariableOverride]
+    project: models.Project | None = None
 
+    # Allow static type check to report correct types for Snapcraft services
     if TYPE_CHECKING:
-        from services import Confdbs
+        from . import (  # noqa: PLC0415 (import-outside-top-level)
+            ConfdbSchemas,
+            ValidationSets,
+        )
 
         # Allow static type check to report correct types for Snapcraft services
-        confdbs: Confdbs = None  # type: ignore[assignment]
+        confdb_schemas: ConfdbSchemas = None  # ty: ignore[invalid-assignment]
+        validation_sets: ValidationSets = None  # ty: ignore[invalid-assignment]
 
 
 def register_snapcraft_services() -> None:

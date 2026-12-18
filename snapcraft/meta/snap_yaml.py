@@ -25,11 +25,13 @@ from typing import Any, Literal, cast
 import pydantic
 import yaml
 from craft_application.models import BaseMetadata, SummaryStr, base, constraints
-from craft_application.models.constraints import SingleEntryDict
+from craft_application.models.constraints import (
+    SingleEntryDict,  # noqa: TC002 (typing-only-third-party-import) # pydantic needs to import types at runtime for validation
+)
 from craft_cli import emit
 from craft_platforms import DebianArchitecture
 
-from snapcraft import errors, models
+from snapcraft import const, errors, models
 from snapcraft.elf.elf_utils import get_arch_triplet
 from snapcraft.utils import (
     get_ld_library_paths,
@@ -67,7 +69,8 @@ class SnapApp(SnapcraftMetadata):
     """Snap.yaml app entry.
 
     This is currently a partial implementation, see
-    https://snapcraft.io/docs/snap-format for details.
+    https://snapcraft.io/docs/reference/development/yaml-schemas/the-snap-format/ for
+    details.
 
     TODO: implement desktop (CRAFT-804)
     TODO: implement extensions (CRAFT-805)
@@ -92,6 +95,7 @@ class SnapApp(SnapcraftMetadata):
     refresh_mode: str | None = None
     stop_mode: str | None = None
     restart_condition: str | None = None
+    success_exit_status: list[int] | None = None
     install_mode: str | None = None
     plugs: list[str] | None = None
     slots: list[str] | None = None
@@ -103,7 +107,7 @@ class SnapApp(SnapcraftMetadata):
     activates_on: list[str] | None = None
 
 
-class ContentPlug(SnapcraftMetadata):  # type: ignore # (pydantic plugin is crashing)
+class ContentPlug(SnapcraftMetadata):
     """Content plug definition in the snap metadata."""
 
     model_config = pydantic.ConfigDict(
@@ -121,14 +125,14 @@ class ContentPlug(SnapcraftMetadata):  # type: ignore # (pydantic plugin is cras
 
     @pydantic.field_validator("target")
     @classmethod
-    def _validate_target_not_empty(cls, val):
+    def _validate_target_not_empty(cls, val: str) -> str:
         if val == "":
             raise ValueError("value cannot be empty")
         return val
 
     @pydantic.field_validator("default_provider")
     @classmethod
-    def _validate_default_provider(cls, default_provider):
+    def _validate_default_provider(cls, default_provider: str) -> str:
         if default_provider and "/" in default_provider:
             raise ValueError(
                 "Specifying a snap channel in 'default_provider' is not supported: "
@@ -156,12 +160,19 @@ class ContentSlot(SnapcraftMetadata):
     content: str | None = None
     read: list[str] = []
     write: list[str] = []
+    source: dict[str, list[str]] = {}
 
     def get_content_dirs(self, installed_path: Path) -> set[Path]:
         """Obtain the slot's content directories."""
         content_dirs: set[Path] = set()
 
-        for path_ in self.read + self.write:
+        paths = [
+            *self.read,
+            *self.write,
+            *self.source.get("read", []),
+            *self.source.get("write", []),
+        ]
+        for path_ in paths:
             # Strip leading "$SNAP" and "/".
             path = re.sub(r"^\$SNAP", "", path_)
             path = re.sub(r"^/", "", path)
@@ -186,13 +197,13 @@ class Links(SnapcraftMetadata):
     ) -> constraints.UniqueStrList | None:
         result: constraints.UniqueStrList | None
         if isinstance(value, str):
-            result = cast(constraints.UniqueStrList, [value])
+            result = [value]
         else:
             result = value
         return result
 
     @classmethod
-    def from_project(cls, project: models.Project) -> "Links":
+    def from_project(cls, project: models.Project) -> Links:
         """Create Links from a Project."""
         return cls(
             contact=cls._normalize_value(project.contact),
@@ -209,7 +220,13 @@ class Links(SnapcraftMetadata):
         )
 
 
-class ComponentMetadata(SnapcraftMetadata):  # type: ignore # (pydantic plugin is crashing)
+class SnapdInfo(SnapcraftMetadata):
+    """Metadata for snapd snaps."""
+
+    ubuntu_core_tracks: dict[str, dict[str, str]] | None = None
+
+
+class ComponentMetadata(SnapcraftMetadata):
     """Component metadata model.
 
     This model contains different information than the model in the
@@ -231,7 +248,7 @@ class ComponentMetadata(SnapcraftMetadata):  # type: ignore # (pydantic plugin i
     )
 
     @classmethod
-    def from_component(cls, component: models.Component) -> "ComponentMetadata":
+    def from_component(cls, component: models.Component) -> ComponentMetadata:
         """Create a ComponentMetadata model from a Component model."""
         return cls.unmarshal(component.marshal())
 
@@ -240,7 +257,8 @@ class SnapMetadata(SnapcraftMetadata):
     """The snap.yaml model.
 
     This is currently a partial implementation, see
-    https://snapcraft.io/docs/snap-format for details.
+    https://snapcraft.io/docs/reference/development/yaml-schemas/the-snap-format/ for
+    details.
 
     TODO: should platforms replace architectures for core24?
     """
@@ -252,8 +270,10 @@ class SnapMetadata(SnapcraftMetadata):
     description: str
     license: str | None = None
     type: str | None = None
+    snapd_info: SnapdInfo | None = None
     architectures: list[str]
     base: str | None = None
+    build_base: str | None = None
     assumes: list[str] | None = None
     epoch: str | None = None
     apps: dict[str, SnapApp] | None = None
@@ -357,6 +377,9 @@ def _create_snap_app(app: models.App, assumes: set[str]) -> SnapApp:
     if app.command_chain:
         assumes.add("command-chain")
 
+    if app.success_exit_status:
+        assumes.add("snapd2.74")
+
     snap_app = SnapApp(
         command=app.command,
         autostart=app.autostart,
@@ -377,6 +400,7 @@ def _create_snap_app(app: models.App, assumes: set[str]) -> SnapApp:
         refresh_mode=app.refresh_mode,
         stop_mode=app.stop_mode,
         restart_condition=app.restart_condition,
+        success_exit_status=app.success_exit_status,
         install_mode=app.install_mode,
         plugs=app.plugs,
         slots=app.slots,
@@ -436,12 +460,10 @@ def get_metadata_from_project(
     if project.hooks and any(h for h in project.hooks.values() if h.command_chain):
         assumes.add("command-chain")
 
-    effective_base = project.get_effective_base()
-
     if arch == "all":
         # if arch is "all", do not include architecture-specific paths in the environment
         arch_triplet: str | None = None
-    elif effective_base == "core22":
+    elif isinstance(project, models.Core22Project):
         arch_triplet = project.get_build_for_arch_triplet()
     else:
         arch_triplet = get_arch_triplet(
@@ -458,6 +480,15 @@ def get_metadata_from_project(
     total_assumes = sorted(project.assumes + list(assumes))
 
     links = Links.from_project(project)
+    snapd_info = (
+        SnapdInfo.unmarshal(project.snapd_info.marshal())
+        if project.snapd_info is not None
+        else None
+    )
+    snap_type = project.type.value if project.type else None
+    build_base = (
+        project.build_base if project.type == const.ProjectType.KERNEL else None
+    )
 
     snap_metadata = SnapMetadata(
         name=project.name,
@@ -466,9 +497,11 @@ def get_metadata_from_project(
         summary=cast(SummaryStr, project.summary),
         description=cast(str, project.description),
         license=project.license,
-        type=project.type,
+        type=snap_type,
+        snapd_info=snapd_info,
         architectures=[arch],
         base=cast(str, project.base),
+        build_base=build_base,
         assumes=total_assumes if total_assumes else None,
         epoch=project.epoch,
         apps=snap_apps or None,
@@ -506,7 +539,7 @@ def write(project: models.Project, prime_dir: Path, *, arch: str):
     snap_metadata.to_yaml_file(meta_dir / "snap.yaml")
 
 
-def _repr_str(dumper, data):
+def _repr_str(dumper: yaml.Dumper, data: str):
     """Multi-line string representer for the YAML dumper."""
     if "\n" in data:
         return dumper.represent_scalar("tag:yaml.org,2002:str", data, style="|")
@@ -542,6 +575,8 @@ def _populate_environment(
             "LD_LIBRARY_PATH": get_ld_library_paths(prime_dir, arch_triplet),
             "PATH": "$SNAP/usr/sbin:$SNAP/usr/bin:$SNAP/sbin:$SNAP/bin:$PATH",
         }
+
+    environment = environment.copy()
 
     # if LD_LIBRARY_PATH is not defined, use default value when not classic
     if "LD_LIBRARY_PATH" not in environment and confinement != "classic":

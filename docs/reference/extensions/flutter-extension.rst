@@ -1,4 +1,4 @@
-.. _flutter-extension:
+.. _reference-flutter-extension:
 
 Flutter extension
 =================
@@ -6,10 +6,11 @@ Flutter extension
 The Flutter family of extensions help fill in common settings for software built with
 the `Flutter <https://flutter.dev>`__ framework.
 
+.. SNAPCRAFT-1123: Missing link to Flutter plugin.
+
 The Flutter extensions require Snapcraft 7 and lower and are currently only supported
 with the core18 base. Snaps using cores higher than core18 should instead use the
-`flutter <https://snapcraft.io/docs/flutter-plugin>`_ plugin with the `GNOME
-<https://snapcraft.io/docs/gnome-extension>`_ extension.
+Flutter plugin with the :ref:`reference-gnome-extension`.
 
 There are four extensions in the family. Each tracks a different `Flutter build release
 channel
@@ -31,7 +32,7 @@ The Flutter extensions add the following parts to the project file. The
 ``gnome-3-28-extension`` part is noteworthy, as it provides many of the dependent
 components that Flutter-based apps need.
 
-.. collapse:: Included parts
+.. dropdown:: Included parts
 
     .. code-block:: yaml
         :caption: snapcraft.yaml
@@ -61,7 +62,7 @@ Included interface connections
 
 The Flutter extensions connect the following snap-wide plugs.
 
-.. collapse:: Included snap-wide plugs
+.. dropdown:: Included snap-wide plugs
 
     .. code-block:: yaml
         :caption: snapcraft.yaml
@@ -86,7 +87,7 @@ The Flutter extensions connect the following snap-wide plugs.
 
 They also connect the following plugs in apps that use the extensions.
 
-.. collapse:: Included app plugs
+.. dropdown:: Included app plugs
 
     .. code-block:: yaml
         :caption: snapcraft.yaml
@@ -105,7 +106,7 @@ Included environment variables
 
 The extensions add one runtime environment variable:
 
-.. collapse:: Included runtime environment variables
+.. dropdown:: Included runtime environment variables
 
     .. code-block:: yaml
         :caption: snapcraft.yaml
@@ -117,10 +118,9 @@ The extensions add one runtime environment variable:
 Included layouts
 ----------------
 
-The Flutter extensions add the following `layouts
-<https://snapcraft.io/docs/snap-layouts>`_:
+The Flutter extensions add the following :ref:`layouts <reference-layouts>`:
 
-.. collapse:: Included layouts
+.. dropdown:: Included layouts
 
     .. code-block:: yaml
         :caption: snapcraft.yaml
@@ -143,11 +143,11 @@ This example contains the difference between the original file and the output of
 :ref:`snapcraft expand-extensions <ref_commands_expand-extensions>` command. Some of the
 text has been altered for ease of reading.
 
-The file is based on the :ref:`my-flutter-app <example-flutter-app>` project.
+The file is based on the :ref:`my-flutter-app <how-to-craft-a-flutter-app>` project.
 
-.. collapse:: Expanded project file for my-flutter-app
+.. dropdown:: Expanded project file for my-flutter-app
 
-    .. literalinclude:: ../code/extensions/flutter-extension-my-flutter-app-expanded.diff
+    .. literalinclude:: code/flutter-extension-my-flutter-app-expanded.diff
         :language: diff
         :lines: 3-
         :emphasize-lines: 14-24, 31-78

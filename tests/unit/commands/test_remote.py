@@ -17,17 +17,13 @@
 """Remote-build command tests."""
 
 import os
-import shutil
-import subprocess
 import sys
-from pathlib import Path
 from unittest.mock import ANY
 
 import pytest
-from craft_application.git import GitRepo
 from craft_platforms import DebianArchitecture
 
-from snapcraft import application, const
+from snapcraft import const
 
 # remote-build control logic may check if the working dir is a git repo,
 # so execute all tests inside a test directory
@@ -55,14 +51,9 @@ def mock_remote_build_run(mocker):
 @pytest.fixture()
 def mock_remote_start_builds(mocker):
     _mock_start_builds = mocker.patch(
-        "snapcraft.services.remotebuild.RemoteBuild.start_builds"
+        "craft_application.services.remotebuild.RemoteBuildService.start_builds"
     )
     return _mock_start_builds
-
-
-@pytest.fixture()
-def mock_run_legacy(mocker):
-    return mocker.patch("snapcraft_legacy.cli.legacy.legacy_run")
 
 
 #######################
@@ -71,104 +62,15 @@ def mock_run_legacy(mocker):
 
 
 @pytest.mark.parametrize("base", const.CURRENT_BASES)
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
-def test_run_core22_and_later(snapcraft_yaml, base, mock_remote_build_run):
-    """Bases that are core22 and later will use craft-application remote-build."""
+@pytest.mark.usefixtures("emitter", "mock_argv")
+def test_run(snapcraft_yaml, base, mock_remote_build_run, fake_app):
+    """Run a remote build."""
     snapcraft_yaml_dict = {"base": base, "build-base": "devel", "grade": "devel"}
     snapcraft_yaml(**snapcraft_yaml_dict)
-    application.main()
+
+    fake_app.run()
 
     mock_remote_build_run.assert_called_once()
-
-
-@pytest.mark.parametrize("base", const.LEGACY_BASES)
-@pytest.mark.usefixtures("mock_argv")
-def test_run_core20(
-    snapcraft_yaml,
-    base,
-    mock_run_legacy,
-    mock_remote_build_run,
-):
-    """core20 base use fallback remote-build."""
-    snapcraft_yaml_dict = {"base": base}
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    application.main()
-
-    mock_run_legacy.assert_called_once()
-    mock_remote_build_run.assert_not_called()
-
-
-@pytest.mark.parametrize("base", const.CURRENT_BASES)
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
-def test_run_in_repo_newer_than_core22(
-    snapcraft_yaml, base, new_dir, mock_remote_start_builds
-):
-    """Bases newer than core22 run craft-application remote-build regardless of being in a repo."""
-    # initialize a git repo
-    GitRepo(new_dir)
-    snapcraft_yaml_dict = {"base": base, "build-base": "devel", "grade": "devel"}
-    snapcraft_yaml(**snapcraft_yaml_dict)
-
-    application.main()
-
-    mock_remote_start_builds.assert_called_once()
-
-
-@pytest.mark.xfail(reason="not implemented in craft-application")
-@pytest.mark.parametrize("base", const.CURRENT_BASES)
-@pytest.mark.usefixtures(
-    "mock_argv",
-    "mock_remote_builder_start_builds",
-    "fake_services",
-)
-def test_run_in_shallow_repo_unsupported(capsys, new_dir, snapcraft_yaml, base):
-    """devel / core24 and newer bases run new remote-build in a shallow git repo."""
-    root_path = Path(new_dir)
-    snapcraft_yaml_dict = {"base": base, "build-base": "devel", "grade": "devel"}
-    snapcraft_yaml(**snapcraft_yaml_dict)
-
-    git_normal_path = root_path / "normal"
-    git_normal_path.mkdir()
-    git_shallow_path = root_path / "shallow"
-
-    shutil.move(root_path / "snap", git_normal_path)
-
-    repo_normal = GitRepo(git_normal_path)
-    (repo_normal.path / "1").write_text("1")
-    repo_normal.add_all()
-    repo_normal.commit("1")
-
-    (repo_normal.path / "2").write_text("2")
-    repo_normal.add_all()
-    repo_normal.commit("2")
-
-    (repo_normal.path / "3").write_text("3")
-    repo_normal.add_all()
-    repo_normal.commit("3")
-
-    # pygit2 does not support shallow cloning, so we use git directly
-    subprocess.run(
-        [
-            "git",
-            "clone",
-            "--depth",
-            "1",
-            git_normal_path.absolute().as_uri(),
-            git_shallow_path.absolute().as_posix(),
-        ],
-        check=True,
-    )
-
-    os.chdir(git_shallow_path)
-
-    # no exception because run() catches it
-    application.main()
-    _, err = capsys.readouterr()
-
-    assert (
-        "Remote builds are not supported for projects in shallowly cloned "
-        "git repositories."
-    ) in err
 
 
 ######################
@@ -177,12 +79,21 @@ def test_run_in_shallow_repo_unsupported(capsys, new_dir, snapcraft_yaml, base):
 
 
 @pytest.mark.parametrize("base", const.CURRENT_BASES - {"devel"})
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
-def test_default_architecture(snapcraft_yaml, base, mock_remote_start_builds):
+@pytest.mark.usefixtures("emitter", "mock_argv")
+def test_default_architecture(
+    default_project,
+    fake_services,
+    setup_project,
+    base,
+    mock_remote_start_builds,
+    fake_app,
+):
     """Default to the host architecture if not defined elsewhere."""
-    snapcraft_yaml(base=base)
-    app = application.create_app()
-    app.run()
+    setup_project(
+        fake_services, {**default_project.marshal(), "base": base}, write_project=True
+    )
+
+    fake_app.run()
 
     mock_remote_start_builds.assert_called_once_with(
         ANY, architectures=[str(DebianArchitecture.from_host())]
@@ -195,22 +106,29 @@ def test_default_architecture(snapcraft_yaml, base, mock_remote_start_builds):
     [pytest.param(None, id="implicit"), pytest.param("all", id="explicit")],
     indirect=True,
 )
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
+@pytest.mark.usefixtures("emitter", "mock_argv")
 def test_platform_build_for_all(
-    snapcraft_yaml,
+    default_project,
+    fake_services,
+    setup_project,
     base,
     mock_remote_start_builds,
+    fake_app,
 ):
     """Use the 'build-on' archs when building for all architectures."""
-    snapcraft_yaml_dict = {
-        "base": base,
-        "platforms": {
-            "test-platform": {"build-on": ["arm64", "riscv64"], "build-for": "all"},
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": base,
+            "platforms": {
+                "test-platform": {"build-on": ["arm64", "riscv64"], "build-for": "all"},
+            },
         },
-    }
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    app = application.create_app()
-    app.run()
+        write_project=True,
+    )
+
+    fake_app.run()
 
     mock_remote_start_builds.assert_called_once()
     # launchpad decides which build-on to use
@@ -224,18 +142,24 @@ def test_platform_build_for_all(
     [pytest.param(None, id="implicit"), pytest.param("all", id="explicit")],
     indirect=True,
 )
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
-def test_platform_build_for_all_core22(snapcraft_yaml, mock_remote_start_builds):
+@pytest.mark.usefixtures("emitter", "mock_argv")
+def test_platform_build_for_all_core22(
+    default_project, fake_services, setup_project, mock_remote_start_builds, fake_app
+):
     """Use the 'build-on' archs when building for all architectures."""
-    snapcraft_yaml_dict = {
-        "base": "core22",
-        "architectures": [
-            {"build-on": ["amd64", "riscv64"], "build-for": ["all"]},
-        ],
-    }
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    app = application.create_app()
-    app.run()
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": "core22",
+            "architectures": [
+                {"build-on": ["amd64", "riscv64"], "build-for": ["all"]},
+            ],
+        },
+        write_project=True,
+    )
+
+    fake_app.run()
 
     mock_remote_start_builds.assert_called_once()
     # launchpad decides which build-on to use
@@ -245,20 +169,31 @@ def test_platform_build_for_all_core22(snapcraft_yaml, mock_remote_start_builds)
 
 
 @pytest.mark.parametrize("base", const.CURRENT_BASES - {"core22", "devel"})
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
-def test_platform_in_project_metadata(snapcraft_yaml, base, mock_remote_start_builds):
+@pytest.mark.usefixtures("emitter", "mock_argv")
+def test_platform_in_project_metadata(
+    default_project,
+    fake_services,
+    setup_project,
+    base,
+    mock_remote_start_builds,
+    fake_app,
+):
     """Use the platform's build-for architectures from the project metadata."""
-    snapcraft_yaml_dict = {
-        "base": base,
-        "platforms": {
-            "rpi4": {"build-on": "arm64", "build-for": "arm64"},
-            "x86-64": {"build-on": "amd64", "build-for": "amd64"},
-            "same-build-for-x86-64": {"build-on": "riscv64", "build-for": "amd64"},
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": base,
+            "platforms": {
+                "rpi4": {"build-on": "arm64", "build-for": "arm64"},
+                "x86-64": {"build-on": "amd64", "build-for": "amd64"},
+                "same-build-for-x86-64": {"build-on": "riscv64", "build-for": "amd64"},
+            },
         },
-    }
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    app = application.create_app()
-    app.run()
+        write_project=True,
+    )
+
+    fake_app.run()
 
     mock_remote_start_builds.assert_called_once()
     assert sorted(mock_remote_start_builds.call_args[1]["architectures"]) == sorted(
@@ -266,19 +201,25 @@ def test_platform_in_project_metadata(snapcraft_yaml, base, mock_remote_start_bu
     )
 
 
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
-def test_architecture_in_project_metadata(snapcraft_yaml, mock_remote_start_builds):
+@pytest.mark.usefixtures("emitter", "mock_argv")
+def test_architecture_in_project_metadata(
+    default_project, fake_services, setup_project, mock_remote_start_builds, fake_app
+):
     """Use the build-for architectures from the project metadata."""
-    snapcraft_yaml_dict = {
-        "base": "core22",
-        "architectures": [
-            {"build-on": ["arm64", "s390x"], "build-for": ["arm64"]},
-            {"build-on": ["riscv64"], "build-for": ["riscv64"]},
-        ],
-    }
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    app = application.create_app()
-    app.run()
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": "core22",
+            "architectures": [
+                {"build-on": ["arm64", "s390x"], "build-for": ["arm64"]},
+                {"build-on": ["riscv64"], "build-for": ["riscv64"]},
+            ],
+        },
+        write_project=True,
+    )
+
+    fake_app.run()
 
     mock_remote_start_builds.assert_called_once()
     assert sorted(mock_remote_start_builds.call_args[1]["architectures"]) == sorted(
@@ -309,14 +250,22 @@ def test_architecture_in_project_metadata(snapcraft_yaml, mock_remote_start_buil
     ],
     indirect=["mock_argv"],
 )
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
+@pytest.mark.usefixtures("emitter", "mock_argv")
 def test_build_for_argument(
-    snapcraft_yaml, base, expected_build_fors, mock_remote_start_builds
+    default_project,
+    fake_services,
+    setup_project,
+    base,
+    expected_build_fors,
+    mock_remote_start_builds,
+    fake_app,
 ):
     """Use architectures provided by the `--build-for` argument."""
-    snapcraft_yaml(base=base)
-    app = application.create_app()
-    app.run()
+    setup_project(
+        fake_services, {**default_project.marshal(), "base": base}, write_project=True
+    )
+
+    fake_app.run()
 
     mock_remote_start_builds.assert_called_once_with(
         ANY, architectures=expected_build_fors
@@ -326,43 +275,65 @@ def test_build_for_argument(
 @pytest.mark.parametrize(
     ("mock_argv", "expected_archs"),
     [
-        pytest.param("amd64", ["amd64", "s390x"], id="amd64"),
+        pytest.param(
+            "amd64",
+            ["amd64", "s390x"],
+            id="amd64",
+        ),
         pytest.param("riscv64", ["riscv64"], id="riscv64"),
-        pytest.param("amd64,riscv64", ["amd64", "s390x", "riscv64"], id="both"),
+        pytest.param(
+            "amd64,riscv64",
+            ["amd64", "s390x", "riscv64"],
+            id="both",
+        ),
     ],
     indirect=["mock_argv"],
 )
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
-def test_architectures_filter(snapcraft_yaml, expected_archs, mock_remote_start_builds):
+@pytest.mark.usefixtures("emitter", "mock_argv")
+def test_architectures_filter(
+    default_project,
+    fake_services,
+    setup_project,
+    expected_archs,
+    mock_remote_start_builds,
+    fake_app,
+):
     """Filter an 'architectures' key with '--build-for'."""
-    snapcraft_yaml_dict = {
-        "base": "core22",
-        "architectures": [
-            {"build-on": ["amd64", "s390x"], "build-for": ["amd64"]},
-            {"build-on": ["riscv64"], "build-for": ["riscv64"]},
-        ],
-    }
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    app = application.create_app()
-    app.run()
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": "core22",
+            "architectures": [
+                {"build-on": ["amd64", "s390x"], "build-for": ["amd64"]},
+                {"build-on": ["riscv64"], "build-for": ["riscv64"]},
+            ],
+        },
+        write_project=True,
+    )
+
+    fake_app.run()
 
     mock_remote_start_builds.assert_called_once_with(ANY, architectures=expected_archs)
 
 
 @pytest.mark.parametrize("mock_argv", ["amd64"], indirect=True)
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
+@pytest.mark.usefixtures("emitter", "mock_argv")
 def test_architectures_filter_error(
-    capsys,
-    snapcraft_yaml,
+    default_project, fake_services, setup_project, capsys, fake_app
 ):
     """Error if '--build-for' entirely filters the build plan."""
-    snapcraft_yaml_dict = {
-        "base": "core22",
-        "architectures": [{"build-on": ["riscv64"], "build-for": ["riscv64"]}],
-    }
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    app = application.create_app()
-    app.run()
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": "core22",
+            "architectures": [{"build-on": ["riscv64"], "build-for": ["riscv64"]}],
+        },
+        write_project=True,
+    )
+
+    fake_app.run()
 
     _, err = capsys.readouterr()
 
@@ -376,45 +347,67 @@ def test_architectures_filter_error(
 @pytest.mark.parametrize(
     ("mock_argv", "expected_archs"),
     [
-        pytest.param("amd64", ["amd64", "s390x"], id="amd64"),
+        pytest.param(
+            "amd64",
+            ["amd64", "s390x"],
+            id="amd64",
+        ),
         pytest.param("riscv64", ["riscv64"], id="riscv64"),
-        pytest.param("amd64,riscv64", ["amd64", "s390x", "riscv64"], id="both"),
+        pytest.param(
+            "amd64,riscv64",
+            ["amd64", "s390x", "riscv64"],
+            id="both",
+        ),
     ],
     indirect=["mock_argv"],
 )
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
-def test_platforms_filter(snapcraft_yaml, expected_archs, mock_remote_start_builds):
+@pytest.mark.usefixtures("emitter", "mock_argv")
+def test_platforms_filter(
+    default_project,
+    fake_services,
+    setup_project,
+    expected_archs,
+    mock_remote_start_builds,
+    fake_app,
+):
     """Filter a 'platforms' key with '--build-for'."""
-    snapcraft_yaml_dict = {
-        "base": "core24",
-        "platforms": {
-            "amd64": {"build-on": ["amd64", "s390x"], "build-for": "amd64"},
-            "riscv64": {"build-on": "riscv64", "build-for": "riscv64"},
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": "core24",
+            "platforms": {
+                "amd64": {"build-on": ["amd64", "s390x"], "build-for": "amd64"},
+                "riscv64": {"build-on": "riscv64", "build-for": "riscv64"},
+            },
         },
-    }
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    app = application.create_app()
-    app.run()
+        write_project=True,
+    )
+
+    fake_app.run()
 
     mock_remote_start_builds.assert_called_once_with(ANY, architectures=expected_archs)
 
 
 @pytest.mark.parametrize("mock_argv", ["arm64"], indirect=True)
-@pytest.mark.usefixtures("emitter", "mock_argv", "fake_services")
+@pytest.mark.usefixtures("emitter", "mock_argv")
 def test_platforms_filter_error(
-    capsys,
-    snapcraft_yaml,
+    default_project, fake_services, setup_project, capsys, fake_app, new_dir
 ):
     """Error if '--build-for' entirely filters the build plan."""
-    snapcraft_yaml_dict = {
-        "base": "core24",
-        "platforms": {
-            "riscv64": {"build-on": "riscv64", "build-for": "riscv64"},
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": "core24",
+            "platforms": {
+                "riscv64": {"build-on": "riscv64", "build-for": "riscv64"},
+            },
         },
-    }
-    snapcraft_yaml(**snapcraft_yaml_dict)
-    app = application.create_app()
-    app.run()
+        write_project=True,
+    )
+
+    fake_app.run()
 
     _, err = capsys.readouterr()
 
@@ -436,18 +429,14 @@ def test_platforms_filter_error(
     indirect=True,
 )
 @pytest.mark.parametrize("base", const.CURRENT_BASES - {"core22", "devel"})
-@pytest.mark.usefixtures(
-    "emitter", "mock_argv", "fake_services", "mock_remote_start_builds"
-)
+@pytest.mark.usefixtures("emitter", "mock_argv", "mock_remote_start_builds")
 def test_unknown_build_for_error(
-    capsys,
-    snapcraft_yaml,
-    base,
+    default_project, fake_services, setup_project, capsys, base, fake_app
 ):
     """Error if `--build-for` is not a valid debian architecture."""
-    snapcraft_yaml(base=base)
-    app = application.create_app()
-    assert app.run() == os.EX_CONFIG
+    setup_project(fake_services, {**default_project.marshal(), "base": base})
+
+    assert fake_app.run() == os.EX_CONFIG
 
     _, err = capsys.readouterr()
 
@@ -469,7 +458,7 @@ def test_unknown_build_for_error(
                     {"build-on": ["amd64", "riscv64"], "build-for": "riscv64"},
                 ],
             },
-            ["Building on 'amd64' will create snaps for 'amd64' and 'riscv64'."],
+            ["Building on amd64 will create snaps for amd64 and riscv64."],
             id="core22-simple",
         ),
         pytest.param(
@@ -483,8 +472,8 @@ def test_unknown_build_for_error(
                 ],
             },
             [
-                "Building on 'amd64' will create snaps for 'amd64' and 'riscv64'.",
-                "Building on 's390x' will create snaps for 'ppc64el' and 's390x'.",
+                "Building on amd64 will create snaps for amd64 and riscv64.",
+                "Building on s390x will create snaps for ppc64el and s390x.",
             ],
             id="core22-complex",
         ),
@@ -499,7 +488,7 @@ def test_unknown_build_for_error(
                     },
                 },
             },
-            ["Building on 'amd64' will create snaps for 'amd64' and 'riscv64'."],
+            ["Building on amd64 will create snaps for amd64 and riscv64."],
             id="core24-simple",
         ),
         pytest.param(
@@ -510,8 +499,8 @@ def test_unknown_build_for_error(
                     "identical-platform": {"build-on": "amd64", "build-for": "riscv64"},
                 },
             },
-            # this will show 'riscv64' twice because the platform name is different
-            ["Building on 'amd64' will create snaps for 'riscv64' and 'riscv64'."],
+            # this will show riscv64 twice because the platform name is different
+            ["Building on amd64 will create snaps for riscv64 and riscv64."],
             id="core24-same-architectures-different-platform-name",
         ),
         pytest.param(
@@ -522,7 +511,7 @@ def test_unknown_build_for_error(
                     "riscv64": {"build-on": "amd64", "build-for": "riscv64"},
                 },
             },
-            ["Building on 'amd64' will create snaps for 'amd64' and 'riscv64'."],
+            ["Building on amd64 will create snaps for amd64 and riscv64."],
             id="core24-shorthand",
         ),
         pytest.param(
@@ -539,28 +528,36 @@ def test_unknown_build_for_error(
                 },
             },
             [
-                "Building on 'amd64' will create snaps for 'amd64' and 'riscv64'.",
-                "Building on 's390x' will create snaps for 'riscv64', 'riscv64', and 's390x'.",
+                "Building on amd64 will create snaps for amd64 and riscv64.",
+                "Building on s390x will create snaps for riscv64, riscv64, and s390x.",
             ],
             id="core24-complex",
         ),
     ],
 )
-@pytest.mark.usefixtures(
-    "emitter", "mock_argv", "fake_services", "mock_remote_start_builds"
-)
+@pytest.mark.usefixtures("emitter", "mock_argv", "mock_remote_start_builds")
 def test_multiple_artifacts_per_build_on(
+    default_project,
+    fake_services,
+    setup_project,
     check,
     base,
     build_info,
     error_messages,
     capsys,
-    snapcraft_yaml,
+    fake_app,
 ):
     """Error when multiple artifacts will be produced on one build-on architecture."""
-    snapcraft_yaml(**{"base": base, **build_info})
-    app = application.create_app()
-    assert app.run() == os.EX_CONFIG
+    setup_project(
+        fake_services,
+        {
+            **default_project.marshal(),
+            "base": base,
+            **build_info,
+        },
+    )
+
+    assert fake_app.run() == os.EX_CONFIG
 
     _, err = capsys.readouterr()
 

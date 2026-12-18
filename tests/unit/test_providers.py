@@ -14,6 +14,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import ANY, MagicMock, Mock, call, patch
 
@@ -38,12 +40,16 @@ def mock_default_command_environment():
 
 def test_capture_logs_from_instance(mocker, emitter, mock_instance, new_dir):
     """Verify logs from an instance are retrieved and emitted."""
-    fake_log = Path(new_dir / "fake.file")
-    fake_log_data = "some\nlog data\nhere"
-    fake_log.write_text(fake_log_data, encoding="utf-8")
+
+    @contextmanager
+    def fake_log() -> Generator[Path, None, None]:
+        fake_log = Path(new_dir / "fake.file")
+        fake_log_data = "some\nlog data\nhere"
+        fake_log.write_text(fake_log_data, encoding="utf-8")
+        yield fake_log
 
     mock_instance.temporarily_pull_file = MagicMock()
-    mock_instance.temporarily_pull_file.return_value = fake_log
+    mock_instance.temporarily_pull_file.return_value = fake_log()
 
     providers.capture_logs_from_instance(mock_instance)
 
@@ -373,6 +379,25 @@ def test_get_command_environment_passthrough(
         "SNAPCRAFT_BUILD_INFO": "test-build-info",
         "SNAPCRAFT_IMAGE_INFO": "test-image-info",
         "SNAPCRAFT_MAX_PARALLEL_BUILD_COUNT": "test-build-count",
+    }
+
+
+def test_get_command_environment_ignores_empty_proxy(
+    mocker, mock_default_command_environment, monkeypatch
+):
+    """An empty proxy must not be copied into the build environment."""
+    monkeypatch.setenv("http_proxy", "")
+    monkeypatch.setenv("https_proxy", "")
+    monkeypatch.setenv("no_proxy", "")
+    monkeypatch.setenv("SNAPCRAFT_BUILD_INFO", "test-build-info")
+
+    command_environment = providers.get_command_environment(http_proxy="test-http")
+
+    assert command_environment == {
+        "PATH": "test-path",
+        "CRAFT_MANAGED_MODE": "1",
+        "http_proxy": "test-http",
+        "SNAPCRAFT_BUILD_INFO": "test-build-info",
     }
 
 

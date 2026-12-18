@@ -1,7 +1,12 @@
 :tocdepth: 2
 
+.. _changelog:
+
 Changelog
 *********
+
+Starting with Snapcraft 8.7.0, information about releases can be found in the
+:ref:`release notes<release-notes>`.
 
 ..
   release template:
@@ -69,6 +74,23 @@ Changelog
   =============
 
   For a complete list of commits, check out the `X.Y.Z`_ release on GitHub.
+
+8.6.3 (2025-Feb-20)
+-------------------
+
+Core
+====
+
+Plugins
+#######
+
+Flutter
+"""""""
+
+* Fix a bug where the Flutter plugin would fail to install Flutter for
+  ``core22`` and ``core24`` snaps.
+
+For a complete list of commits, check out the `8.6.3`_ release on GitHub.
 
 8.6.2 (2025-Feb-14)
 -------------------
@@ -204,12 +226,12 @@ Store
 Documentation
 =============
 
-* Add a :ref:`Snapcraft quickstart guide <install-snapcraft>`.
+* Add a :ref:`Snapcraft quickstart guide <how-to-set-up-snapcraft>`.
 
-* Add a :ref:`how-to guide <select-a-build-provider>` for selecting a build
+* Add a :ref:`how-to guide <how-to-select-a-build-provider>` for selecting a build
   provider.
 
-* Add :ref:`how-to guides <craft-a-snap>` for crafting snaps for common
+* Add :ref:`how-to guides <how-to-integrations>` for crafting snaps for common
   languages, frameworks, and meta build systems.
 
 * Update the :doc:`component documentation </reference/components>` to include
@@ -217,13 +239,13 @@ Documentation
 
 * Add the following reference documentation:
 
-  * :ref:`anatomy-of-a-project-file`
-  * :ref:`snap-build-process`
-  * :ref:`snap-publishing-process`
-  * :ref:`channels`
-  * :ref:`system-requirements`
-  * :ref:`uv plugin<craft_parts_uv_plugin>`
-  * :ref:`Go Use plugin<craft_parts_go_use_plugin>`
+  * :ref:`reference-snapcraft-yaml`
+  * :ref:`explanation-snap-build-process`
+  * :ref:`explanation-snap-publishing-process`
+  * :ref:`reference-channels`
+  * :ref:`reference-system-requirements`
+  * :ref:`uv plugin <craft_parts_uv_plugin>`
+  * :ref:`Go Use plugin <craft_parts_go_use_plugin>`
 
 For a complete list of commits, check out the `8.6.0`_ release on GitHub.
 
@@ -251,7 +273,7 @@ For a complete list of commits, check out the `8.5.1`_ release on GitHub.
 Core
 ====
 
-* Remove the Snapcraft Dockerfile in favour of the `snapcraft-rocks`_ registry.
+* Remove the Snapcraft Dockerfile in favor of the `snapcraft-rocks`_ registry.
   For more information, see the ``docker/README.md`` file.
 
 Bases
@@ -304,14 +326,14 @@ Command line
 Init
 ====
 
-* Add a ``<project-dir>`` argument to initialise the project in a particular
+* Add a ``<project-dir>`` argument to initialize the project in a particular
   directory.
 
-* Add a ``--name <name>`` argument to set the ``name`` key in the initialised
+* Add a ``--name <name>`` argument to set the ``name`` key in the initialized
   ``snapcraft.yaml``. If ``--name`` isn't provided, the name of the project
   directory or current working directory is used.
 
-* Add a ``--profile <profile>`` argument to initialise a project for a specific
+* Add a ``--profile <profile>`` argument to initialize a project for a specific
   purpose. Currently, only the ``simple`` profile is supported.
 
 Store
@@ -480,7 +502,7 @@ Command line
 * Fix a regression where store errors would be raised as an internal error
   (`#4930`_).
 
-* Add documentation links for error messages about using an `ESM base`_.
+* Add documentation links for error messages about using an ESM base.
 
 Remote build
 ============
@@ -569,7 +591,7 @@ Command line
 
 * Improve error messages when parsing a ``snapcraft.yaml`` file (`#4941`_).
 
-* Improve error messages when using an `ESM base`_.
+* Improve error messages when using an ESM base.
 
 * Improve error messages for missing files (`canonical/craft-parts#802`_).
 
@@ -609,13 +631,13 @@ Documentation
 
 * Add changelog notes for all Snapcraft 8.x releases
 
-* Add :doc:`reference</reference/components>`,
-  :doc:`explanation</explanation/components>`, and
-  :doc:`how-to</howto/components>` for components.
+* Add :ref:`reference <reference-components>`,
+  :ref:`explanation <explanation-components>`, and
+  :ref:`how-to guide <how-to-create-a-component>` for components.
 
-* Add :doc:`reference</reference/bases>`,
-  :doc:`explanation</explanation/bases>`, and
-  :doc:`how-to</howto/bases>` for bases.
+* Add :ref:`reference <reference-bases>`,
+  :ref:`explanation <explanation-bases>`, and
+  :ref:`how-to guide <how-to-specify-a-base>` for bases.
 
 For a complete list of commits, check out the `8.4.0`_ release on GitHub.
 
@@ -745,13 +767,12 @@ Remote build
 Documentation
 =============
 
-* Add an :doc:`explanation</explanation/architectures>` for the remote builders
+* Add an :ref:`explanation <explanation-platforms>` for the remote builders
   (`#4842`_).
 
-* Update :doc:`reference</reference/architectures>`,
-  :doc:`how-to</howto/architectures>`, and
-  :doc:`explanation</explanation/architectures>` for platforms and
-  architectures.
+* Update :ref:`reference <reference-platforms>`, :ref:`how-to guide
+  <how-to-select-platforms>`, and :ref:`explanation <explanation-platforms>` for
+  platforms and architectures.
 
 For a complete list of commits, check out the `8.3.1`_ release on GitHub.
 
@@ -801,8 +822,8 @@ ROS 2 Jazzy
 * Similar to ROS 2 Humble for ``core22``, content-sharing is supported
   (`#4828`_).
 
-For more information, see https://snapcraft.io/docs/ros2-jazzy-extension and
-https://snapcraft.io/docs/ros2-jazzy-content-extension.
+For more information, see :ref:`reference-ros-2-extensions` and
+:ref:`reference-ros-2-content-extensions`.
 
 NPM
 """
@@ -1129,12 +1150,12 @@ Bases
 core24
 """"""
 
-* Fix a bug where `project variables`_ were not evaluated inside a
-  ``snapcraft.yaml`` file and were not available as environment variables in
-  the build environment.
+* Fix a bug where :ref:`part environment variables
+  <reference-part-environment-variables>` were not evaluated inside a ``snapcraft.yaml``
+  file and were not available as environment variables in the build environment.
 
-* Fix a bug where `advanced grammar`_ was not evaluated in root-level part
-  keywords ``build-packages`` and ``build-snaps``.
+* Fix a bug where :ref:`advanced grammar <reference-advanced-grammar>` was not evaluated
+  in root-level part keywords ``build-packages`` and ``build-snaps``.
 
 * Fix a bug where local key assets in ``snap/keys/`` were not used when
   installing package repositories.
@@ -1165,8 +1186,8 @@ core24
 core22
 """"""
 
-* Extend `advanced grammar`_ for all part keywords except plugin-specific
-  keywords.
+* Extend :ref:`advanced grammar <reference-advanced-grammar>` for all part keywords
+  except plugin-specific keywords.
 
 Remote build
 ============
@@ -1211,8 +1232,8 @@ core24
 * Finalize internal refactor to use `Craft Application`_ to build ``core24``
   snaps.
 
-For more information on deprecations and changes, see the `core24 migration
-guide`_.
+For more information on deprecations and changes, see the :ref:`core24 migration guide
+<how-to-change-from-core22-to-core24>`.
 
 Plugins
 #######
@@ -1237,7 +1258,7 @@ QMake
 
 * Add support for the QMake plugin for ``core22`` snaps.
 
-For more information, see https://snapcraft.io/docs/qmake-plugin.
+For more information, see :ref:`craft_parts_qmake_plugin`.
 
 Colcon
 """"""
@@ -1262,9 +1283,9 @@ Components
 * Components are parts of a snap that can be built and uploaded in
   conjunction with a snap and later optionally installed beside it.
 
-For more information, see the :doc:`reference</reference/components>`,
-:doc:`explanation</explanation/components>`, and
-:doc:`how-to</howto/components>` documentation pages.
+For more information, see the :ref:`reference <reference-components>`, :ref:`explanation
+<explanation-components>`, and :ref:`how-to guide <how-to-create-a-component>`
+documentation pages.
 
 Remote build
 ============
@@ -1406,7 +1427,7 @@ Add new environment variables for ``build-on`` and ``build-for`` architectures:
 * ``CRAFT_ARCH_BUILD_FOR``, supersedes ``CRAFT_TARGET_ARCH``
 * ``CRAFT_ARCH_BUILD_ON``
 
-For more information, see :doc:`/reference/architectures`.
+For more information, see :ref:`reference-platforms`.
 
 core20
 """"""
@@ -1418,7 +1439,7 @@ Add new environment variables for ``build-on`` and ``build-for`` architectures:
 * ``SNAPCRAFT_ARCH_BUILD_FOR``, supersedes ``SNAPCRAFT_TARGET_ARCH``
 * ``SNAPCRAFT_ARCH_BUILD_ON``
 
-For more information, see :doc:`/reference/architectures`.
+For more information, see :ref:`reference-platforms`.
 
 core18
 """"""
@@ -1426,7 +1447,7 @@ core18
 * Deprecate building snaps using the ``core18`` base.
 
 For more information on how to continue building snaps with the ``core18``
-base, see :ref:`this page<howto-deprecated-base>`.
+base, see :ref:`this page<how-to-deprecated-base>`.
 
 Stage packages
 ##############
@@ -1477,9 +1498,9 @@ snaps`_.
 
 More information on content-sharing, see:
 
-* https://snapcraft.io/docs/ros2-humble-content-extension
-* https://snapcraft.io/docs/ros2-foxy-content-extension
-* https://snapcraft.io/docs/ros-noetic-content-extension
+* :ref:`reference-ros-2-extensions`
+* :ref:`reference-ros-2-content-extensions`
+* :ref:`reference-ros-1-content-extensions`
 
 Command line
 ============
@@ -1519,20 +1540,16 @@ Store
 * Add a fallback to a file-based keyring when the system keyring cannot be
   initialized, is not fully configured, or is otherwise not available.
 
-For more information on the file-based keyring, see
-https://snapcraft.io/docs/snapcraft-authentication.
+For more information on the file-based keyring, see :ref:`how-to-authenticate`.
 
 For a complete list of commits, check out the `8.0.0`_ release on GitHub.
 
-.. _advanced grammar: https://snapcraft.io/docs/snapcraft-advanced-grammar
-.. _ESM base: https://snapcraft.io/docs/snapcraft-esm
+
 .. _canonical-sphinx: https://github.com/canonical/canonical-sphinx
-.. _core24 migration guide: https://snapcraft.io/docs/migrate-core24
 .. _Craft Application: https://github.com/canonical/craft-application
-.. _gpu 2404 interface docs: https://mir-server.io/docs/the-gpu-2404-snap-interface#heading--consuming-the-interface
+.. _gpu 2404 interface docs: https://ubuntu.com/frame/docs/24/how-to/use-snap-graphics/#consuming-the-interface
 .. _Matter: https://csa-iot.org/all-solutions/matter/
 .. _Matter on Ubuntu: https://canonical-matter.readthedocs-hosted.com/en/latest/
-.. _project variables: https://snapcraft.io/docs/parts-environment-variables
 .. _Releases page: https://github.com/canonical/snapcraft/releases
 .. _PEP 518: https://peps.python.org/pep-0518/
 .. _ROS architectures with snaps: https://ubuntu.com/robotics/docs/ros-architectures-with-snaps.
@@ -1658,3 +1675,4 @@ For a complete list of commits, check out the `8.0.0`_ release on GitHub.
 .. _8.6.0: https://github.com/canonical/snapcraft/releases/tag/8.6.0
 .. _8.6.1: https://github.com/canonical/snapcraft/releases/tag/8.6.1
 .. _8.6.2: https://github.com/canonical/snapcraft/releases/tag/8.6.2
+.. _8.6.3: https://github.com/canonical/snapcraft/releases/tag/8.6.3

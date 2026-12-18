@@ -26,11 +26,13 @@ from snapcraft.parts.yaml_utils import _SNAP_PROJECT_FILES
 
 
 @pytest.fixture()
-def init_service(default_factory):
-    from snapcraft.application import APP_METADATA
-    from snapcraft.services import Init
+def init_service(fake_services):
+    from snapcraft.application import (  # noqa: PLC0415 (import-outside-top-level)
+        APP_METADATA,
+    )
+    from snapcraft.services import Init  # noqa: PLC0415 (import-outside-top-level)
 
-    service = Init(app=APP_METADATA, services=default_factory)
+    service = Init(app=APP_METADATA, services=fake_services)
 
     return service
 
@@ -54,13 +56,16 @@ def template_dir():
 def test_init_valid_name(name, init_service, new_dir, emitter):
     """Initialise a project with a valid snap name."""
     init_service.initialise_project(
-        project_dir=new_dir, project_name=name, template_dir=template_dir()
+        project_dir=new_dir,
+        project_name=name,
+        template_dir=template_dir(),
+        vcs="git",
     )
 
     assert (new_dir / "snap/snapcraft.yaml").exists()
     emitter.assert_message(
-        "Go to https://docs.snapcraft.io/the-snapcraft-format/8337 for more "
-        "information about the snapcraft.yaml format."
+        "See https://documentation.ubuntu.com/snapcraft/stable/reference/project-file "
+        "for reference information about the snapcraft.yaml format."
     )
 
 
@@ -80,16 +85,19 @@ def test_init_valid_name(name, init_service, new_dir, emitter):
         ),
     ],
 )
-def test_init_invalid_name(name, error, init_service, new_dir):
-    """Error on invalid names."""
+def test_validate_project_name_invalid_name(name, error, init_service):
+    """Error on invalid snap names."""
     expected_error = f"Invalid snap name {name!r}: {error}."
 
     with pytest.raises(errors.SnapcraftError, match=expected_error):
-        init_service.initialise_project(
-            project_dir=new_dir,
-            project_name=name,
-            template_dir=template_dir(),
-        )
+        init_service.validate_project_name(name)
+
+
+def test_validate_project_name_uses_default_for_long_directory_name(init_service):
+    """Use the default name when the project directory name is too long."""
+    name = "a2345678901234567890123456789012345678901"
+
+    assert init_service.validate_project_name(name, use_default=True) == "my-project"
 
 
 def test_init_snap_dir_exists(init_service, new_dir, emitter):
@@ -101,22 +109,25 @@ def test_init_snap_dir_exists(init_service, new_dir, emitter):
         project_dir=new_dir, template_dir=template_dir()
     )
     init_service.initialise_project(
-        project_dir=new_dir, project_name="test-snap-name", template_dir=template_dir()
+        project_dir=new_dir,
+        project_name="test-snap-name",
+        template_dir=template_dir(),
+        vcs="git",
     )
 
     assert snapcraft_yaml.exists()
     emitter.assert_message(
-        "Go to https://docs.snapcraft.io/the-snapcraft-format/8337 for more "
-        "information about the snapcraft.yaml format."
+        "See https://documentation.ubuntu.com/snapcraft/stable/reference/project-file "
+        "for reference information about the snapcraft.yaml format."
     )
 
 
 @pytest.mark.parametrize(
     "project_file", [project.project_file for project in _SNAP_PROJECT_FILES]
 )
-def test_init_exists(init_service, new_dir, project_file):
+def test_init_exists(init_service, project_file, in_project_path):
     """Raise an error if a snapcraft.yaml file already exists."""
-    snapcraft_yaml = pathlib.Path(new_dir) / project_file
+    snapcraft_yaml = pathlib.Path(in_project_path) / project_file
     snapcraft_yaml.parent.mkdir(parents=True, exist_ok=True)
     snapcraft_yaml.touch()
     expected = (
@@ -126,5 +137,5 @@ def test_init_exists(init_service, new_dir, project_file):
 
     with pytest.raises(errors.SnapcraftError, match=expected):
         init_service.check_for_existing_files(
-            project_dir=new_dir, template_dir=template_dir()
+            project_dir=in_project_path, template_dir=template_dir()
         )

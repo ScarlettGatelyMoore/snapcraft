@@ -16,9 +16,12 @@
 
 """Grammar processor."""
 
-from typing import Any, Dict
+from typing import Any
 
 from craft_grammar import GrammarProcessor
+from craft_grammar.errors import GrammarSyntaxError
+
+from snapcraft import errors
 
 _KEYS = [
     "source",
@@ -33,8 +36,8 @@ _SCALAR_VALUES = ["source"]
 
 
 def process_part(
-    *, part_yaml_data: Dict[str, Any], processor: GrammarProcessor
-) -> Dict[str, Any]:
+    *, part_yaml_data: dict[str, Any], processor: GrammarProcessor
+) -> dict[str, Any]:
     """Process grammar for a given part."""
     existing_keys = (key for key in _KEYS if key in part_yaml_data)
 
@@ -44,7 +47,9 @@ def process_part(
         if key in _SCALAR_VALUES and isinstance(unprocessed_grammar, str):
             unprocessed_grammar = [unprocessed_grammar]
 
-        processed_grammar = processor.process(grammar=unprocessed_grammar)
+        processed_grammar: list[Any] | None = processor.process(
+            grammar=unprocessed_grammar
+        )
 
         if key in _SCALAR_VALUES and isinstance(processed_grammar, list):
             if processed_grammar:
@@ -57,21 +62,42 @@ def process_part(
 
 
 def process_parts(
-    *, parts_yaml_data: Dict[str, Any], arch: str, target_arch: str
-) -> Dict[str, Any]:
+    *, parts_yaml_data: dict[str, Any], arch: str, target_arch: str
+) -> dict[str, Any]:
     """Process grammar for parts.
 
     :param yaml_data: unprocessed snapcraft.yaml.
     :returns: process snapcraft.yaml.
     """
-
-    def self_check(value: Any) -> bool:
-        return value == value  # noqa: PLR0124 (comparison-with-itself)
-
-    # TODO: make checker optional in craft-grammar.
-    processor = GrammarProcessor(arch=arch, target_arch=target_arch, checker=self_check)
+    processor = GrammarProcessor(arch=arch, target_arch=target_arch)
 
     for part in parts_yaml_data.values():
         process_part(part_yaml_data=part, processor=processor)
 
     return parts_yaml_data
+
+
+def process_assumes(*, assumes: Any, arch: str, target_arch: str) -> Any:
+    """Process grammar for the root-level 'assumes' key.
+
+    :param assumes: The unprocessed 'assumes' data.
+    :param arch: Architecture the project builds on.
+    :param target_arch: Architecture the project builds for.
+
+    :returns: The processed assumes data.
+    """
+    # Only a list of strings and grammar clauses can contain grammar.
+    # Anything else is returned as-is so that project validation reports it.
+    if not isinstance(assumes, list) or not all(
+        isinstance(item, str | dict) for item in assumes
+    ):
+        return assumes
+
+    processor = GrammarProcessor(arch=arch, target_arch=target_arch)
+
+    try:
+        return processor.process(grammar=assumes)
+    except GrammarSyntaxError as err:
+        raise errors.ProjectValidationError(
+            f"Invalid grammar syntax while processing 'assumes': {err}"
+        ) from err

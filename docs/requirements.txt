@@ -1,0 +1,21 @@
+# Ulwazi theme
+ulwazi~=1.0
+
+# Extensions previously auto-loaded by canonical-sphinx
+sphinx-autobuild==2024.10.3
+sphinx-design==0.6.1
+sphinxext-opengraph~=0.13
+sphinx-rerediraffe~=0.1
+
+# Extra extensions, previously bundled as canonical-sphinx-extensions
+sphinx-related-links~=0.1
+sphinx-roles~=1.0
+sphinx-terminal~=1.1
+
+# Other dependencies
+packaging~=26.3
+sphinx-sitemap~=2.9
+sphinx-llm~=1.1
+
+# Vale dependencies
+vale==3.13.0.0
